@@ -38,7 +38,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers,
   });
 
-  const isJson = response.headers.get('content-type')?.includes('application/json');
+  const contentType = response.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
   const data = isJson ? await response.json() : null;
 
   if (!response.ok) {
@@ -47,6 +48,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       (data && typeof data.detail === 'string' && data.detail) ||
       'Unable to complete your request. Please try again.';
     throw new Error(message);
+  }
+
+  if (!isJson || data === null) {
+    throw new Error(
+      'Backend API is not connected yet. Set VITE_API_BASE_URL in Vercel Environment Variables to your deployed Django API URL.'
+    );
   }
 
   return data as T;

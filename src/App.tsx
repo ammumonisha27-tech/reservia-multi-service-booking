@@ -55,9 +55,17 @@ export default function App() {
     setLoadingServices(true);
     setBannerError('');
     try {
-      const { services: list } = await api.listServices();
-      setServices(list);
+      const response = await api.listServices();
+      if (Array.isArray(response?.services)) {
+        setServices(response.services);
+      } else {
+        setServices([]);
+        setBannerError(
+          'Backend API is not connected yet. Set VITE_API_BASE_URL to your deployed Django API URL.'
+        );
+      }
     } catch (err) {
+      setServices([]);
       setBannerError(err instanceof Error ? err.message : 'Unable to load services.');
     } finally {
       setLoadingServices(false);
@@ -67,7 +75,12 @@ export default function App() {
   const fetchAdminStatus = useCallback(async () => {
     try {
       const status = await api.getAdminStatus();
-      setAdminStatus(status);
+      if (status && typeof status.hasAdmin === 'boolean') {
+        setAdminStatus({
+          hasAdmin: status.hasAdmin,
+          envAdminConfigured: Boolean(status.envAdminConfigured),
+        });
+      }
     } catch {
       // Leave default true so setup link never flashes erroneously.
     }
