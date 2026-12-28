@@ -1,0 +1,6 @@
+{
+  "name": "Reservia",
+  "description": "Dynamic multi-service booking platform for barber shops, boutique hotels, and function halls with user accounts, reservations, and an admin management panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
