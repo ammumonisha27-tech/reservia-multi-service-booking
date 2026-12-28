@@ -10,11 +10,13 @@ import type {
   ServicePayload,
   UserPublic,
 } from '../types/domain';
+import { localFallbackApi } from './localFallback';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 // Session token is kept strictly in JS memory rather than localStorage/sessionStorage.
 let memoryToken: string | null = null;
+let mode: 'unknown' | 'remote' | 'local' = API_BASE ? 'remote' : 'unknown';
 
 export function setAuthToken(token: string | null): void {
   memoryToken = token;
@@ -22,6 +24,24 @@ export function setAuthToken(token: string | null): void {
 
 export function getAuthToken(): string | null {
   return memoryToken;
+}
+
+async function detectMode(): Promise<'remote' | 'local'> {
+  if (mode !== 'unknown') {
+    return mode;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/health`);
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      mode = 'remote';
+      return mode;
+    }
+  } catch {
+    // Same-origin API unavailable; switch cleanly to browser-local preview mode.
+  }
+  mode = 'local';
+  return mode;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -52,7 +72,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!isJson || data === null) {
     throw new Error(
-      'Backend API is not connected yet. Set VITE_API_BASE_URL in Vercel Environment Variables to your deployed Django API URL.'
+      'Backend API is not connected yet. Set VITE_API_BASE_URL in Vercel to your Django API URL.'
     );
   }
 
@@ -60,50 +80,68 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  getAdminStatus(): Promise<AdminStatus> {
+  async getAdminStatus(): Promise<AdminStatus> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.getAdminStatus();
+    }
     return request<AdminStatus>('/api/auth/admin-status');
   },
 
-  setupAdmin(payload: {
+  async setupAdmin(payload: {
     name: string;
     email: string;
     phone: string;
     password: string;
   }): Promise<AuthResponse> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.setupAdmin(payload);
+    }
     return request<AuthResponse>('/api/auth/setup-admin', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  register(payload: {
+  async register(payload: {
     name: string;
     email: string;
     phone: string;
     password: string;
   }): Promise<AuthResponse> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.register(payload);
+    }
     return request<AuthResponse>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  login(payload: { email: string; password: string }): Promise<AuthResponse> {
+  async login(payload: { email: string; password: string }): Promise<AuthResponse> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.login(payload);
+    }
     return request<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  getMe(): Promise<UserPublic> {
+  async getMe(): Promise<UserPublic> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.getMe();
+    }
     return request<UserPublic>('/api/auth/me');
   },
 
-  listServices(params?: {
+  async listServices(params?: {
     category?: ServiceCategory | 'all';
     q?: string;
     includeUnavailable?: boolean;
   }): Promise<{ services: ServiceItem[] }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.listServices(params);
+    }
     const search = new URLSearchParams();
     if (params?.category && params.category !== 'all') {
       search.set('category', params.category);
@@ -118,52 +156,76 @@ export const api = {
     return request<{ services: ServiceItem[] }>(`/api/services${qs ? `?${qs}` : ''}`);
   },
 
-  createService(payload: ServicePayload): Promise<{ service: ServiceItem }> {
+  async createService(payload: ServicePayload): Promise<{ service: ServiceItem }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.createService(payload);
+    }
     return request<{ service: ServiceItem }>('/api/services', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  updateService(id: string, payload: Partial<ServicePayload>): Promise<{ service: ServiceItem }> {
+  async updateService(id: string, payload: Partial<ServicePayload>): Promise<{ service: ServiceItem }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.updateService(id, payload);
+    }
     return request<{ service: ServiceItem }>(`/api/services/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
   },
 
-  deleteService(id: string): Promise<{ deleted: boolean }> {
+  async deleteService(id: string): Promise<{ deleted: boolean }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.deleteService(id);
+    }
     return request<{ deleted: boolean }>(`/api/services/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   },
 
-  listBookings(scope?: 'mine' | 'all'): Promise<{ bookings: BookingItem[] }> {
+  async listBookings(scope?: 'mine' | 'all'): Promise<{ bookings: BookingItem[] }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.listBookings(scope);
+    }
     const qs = scope === 'mine' ? '?scope=mine' : '';
     return request<{ bookings: BookingItem[] }>(`/api/bookings${qs}`);
   },
 
-  createBooking(payload: BookingPayload): Promise<{ booking: BookingItem }> {
+  async createBooking(payload: BookingPayload): Promise<{ booking: BookingItem }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.createBooking(payload);
+    }
     return request<{ booking: BookingItem }>('/api/bookings', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  updateBookingStatus(id: string, status: BookingStatus): Promise<{ booking: BookingItem }> {
+  async updateBookingStatus(id: string, status: BookingStatus): Promise<{ booking: BookingItem }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.updateBookingStatus(id, status);
+    }
     return request<{ booking: BookingItem }>(`/api/bookings/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
   },
 
-  deleteBooking(id: string): Promise<{ deleted: boolean }> {
+  async deleteBooking(id: string): Promise<{ deleted: boolean }> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.deleteBooking(id);
+    }
     return request<{ deleted: boolean }>(`/api/bookings/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   },
 
-  getAdminStats(): Promise<AdminStats> {
+  async getAdminStats(): Promise<AdminStats> {
+    if ((await detectMode()) === 'local') {
+      return localFallbackApi.getAdminStats();
+    }
     return request<AdminStats>('/api/admin/stats');
   },
 };
